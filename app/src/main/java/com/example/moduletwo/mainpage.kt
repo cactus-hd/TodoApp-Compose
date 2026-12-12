@@ -1,10 +1,13 @@
 package com.example.moduletwo
 
+
+
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Base64
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,10 +26,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Create
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -34,13 +33,14 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -52,9 +52,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -67,6 +76,7 @@ import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
+import kotlin.text.contains
 
 data class TodoItem(val id: Long, val text: String, val color: Color)
 
@@ -103,6 +113,17 @@ fun Mainpage(modifier: Modifier = Modifier) {
             list.addAll(safeLoad(prefs, null))
         }
         list
+    }
+
+    var search by remember {
+        mutableStateOf("")
+    }
+
+    val filteritems =remember(search) {
+        if (search.isBlank()) itemList
+        else itemList.filter { item ->
+            item.text.contains(search,ignoreCase = true)
+        }
     }
 
     var isSheetOpen by remember { mutableStateOf(false) }
@@ -167,12 +188,28 @@ fun Mainpage(modifier: Modifier = Modifier) {
                         .padding(horizontal = 12.dp, vertical = 12.dp)
                         .padding(bottom = 140.dp)
                 ) {
+
+                    TextField(
+                        search,
+                        {search = it},
+                        shape = RoundedCornerShape(12.dp),
+                        placeholder = {Text("search...", color = Color(0xE9FFFFFF))},
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 23.dp),
+                        colors = TextFieldDefaults.colors(
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent
+                        )
+
+                    )
+
+                    Spacer(modifier.height(16.dp))
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        val leftItems = itemList.filterIndexed { index, _ -> index % 2 == 0 }
-                        val rightItems = itemList.filterIndexed { index, _ -> index % 2 == 1 }
+                        val leftItems = filteritems.filterIndexed { index, _ -> index % 2 == 0 }
+                        val rightItems = filteritems.filterIndexed { index, _ -> index % 2 == 1 }
 
                         Column(
                             modifier = Modifier.weight(1f),
@@ -227,9 +264,9 @@ fun Mainpage(modifier: Modifier = Modifier) {
                         containerColor = Color(0xFFB71C1C),
                         contentColor = Color.White
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Delete,
-                            contentDescription = "Remove password"
+                        NoteIcon(
+                            type = NoteIconType.DELETE,
+                            description = "Remove password"
                         )
                     }
                 }
@@ -255,9 +292,9 @@ fun Mainpage(modifier: Modifier = Modifier) {
                     containerColor = Color(0xFF525252),
                     contentColor = Color.White
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Lock,
-                        contentDescription = if (isLocked) "Unlock" else "Lock"
+                    NoteIcon(
+                        type = NoteIconType.LOCK,
+                        description = if (isLocked) "Unlock" else "Lock"
                     )
                 }
 
@@ -276,9 +313,9 @@ fun Mainpage(modifier: Modifier = Modifier) {
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Spacer(modifier = Modifier.width(6.dp))
-                        Icon(
-                            imageVector = Icons.Default.Create,
-                            contentDescription = "Create"
+                        NoteIcon(
+                            type = NoteIconType.CREATE,
+                            description = "Create"
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Create")
@@ -643,11 +680,124 @@ private fun NoteCard(
 
             if (!locked) {
                 IconButton(onClick = onDelete) {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = "Delete note"
+                    NoteIcon(
+                        type = NoteIconType.DELETE,
+                        description = "Delete note"
                     )
                 }
+            }
+        }
+    }
+}
+
+
+private enum class NoteIconType {
+    CREATE,
+    DELETE,
+    LOCK
+}
+
+@Composable
+private fun NoteIcon(
+    type: NoteIconType,
+    description: String,
+    modifier: Modifier = Modifier,
+    tint: Color = Color.White
+) {
+    Canvas(
+        modifier = modifier
+            .size(24.dp)
+            .semantics { contentDescription = description }
+    ) {
+        val unit = size.minDimension
+        val strokeWidth = unit * 0.085f
+        val iconStroke = Stroke(
+            width = strokeWidth,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round
+        )
+
+        when (type) {
+            NoteIconType.CREATE -> {
+                val pencilPath = Path().apply {
+                    moveTo(unit * 0.25f, unit * 0.72f)
+                    lineTo(unit * 0.66f, unit * 0.31f)
+                    lineTo(unit * 0.81f, unit * 0.46f)
+                    lineTo(unit * 0.40f, unit * 0.87f)
+                    lineTo(unit * 0.21f, unit * 0.91f)
+                    lineTo(unit * 0.25f, unit * 0.72f)
+                }
+                drawPath(path = pencilPath, color = tint, style = iconStroke)
+                drawLine(
+                    color = tint,
+                    start = Offset(unit * 0.60f, unit * 0.37f),
+                    end = Offset(unit * 0.75f, unit * 0.52f),
+                    strokeWidth = strokeWidth
+                )
+            }
+
+            NoteIconType.DELETE -> {
+                drawRoundRect(
+                    color = tint,
+                    topLeft = Offset(unit * 0.27f, unit * 0.32f),
+                    size = Size(unit * 0.46f, unit * 0.56f),
+                    cornerRadius = CornerRadius(unit * 0.045f),
+                    style = iconStroke
+                )
+                drawLine(
+                    color = tint,
+                    start = Offset(unit * 0.18f, unit * 0.24f),
+                    end = Offset(unit * 0.82f, unit * 0.24f),
+                    strokeWidth = strokeWidth
+                )
+                drawLine(
+                    color = tint,
+                    start = Offset(unit * 0.39f, unit * 0.16f),
+                    end = Offset(unit * 0.61f, unit * 0.16f),
+                    strokeWidth = strokeWidth
+                )
+                drawLine(
+                    color = tint,
+                    start = Offset(unit * 0.43f, unit * 0.44f),
+                    end = Offset(unit * 0.43f, unit * 0.75f),
+                    strokeWidth = strokeWidth * 0.8f
+                )
+                drawLine(
+                    color = tint,
+                    start = Offset(unit * 0.57f, unit * 0.44f),
+                    end = Offset(unit * 0.57f, unit * 0.75f),
+                    strokeWidth = strokeWidth * 0.8f
+                )
+            }
+
+            NoteIconType.LOCK -> {
+                drawArc(
+                    color = tint,
+                    startAngle = 180f,
+                    sweepAngle = 180f,
+                    useCenter = false,
+                    topLeft = Offset(unit * 0.28f, unit * 0.12f),
+                    size = Size(unit * 0.44f, unit * 0.56f),
+                    style = iconStroke
+                )
+                drawRoundRect(
+                    color = tint,
+                    topLeft = Offset(unit * 0.19f, unit * 0.43f),
+                    size = Size(unit * 0.62f, unit * 0.45f),
+                    cornerRadius = CornerRadius(unit * 0.07f),
+                    style = iconStroke
+                )
+                drawCircle(
+                    color = tint,
+                    radius = unit * 0.045f,
+                    center = Offset(unit * 0.50f, unit * 0.61f)
+                )
+                drawLine(
+                    color = tint,
+                    start = Offset(unit * 0.50f, unit * 0.65f),
+                    end = Offset(unit * 0.50f, unit * 0.74f),
+                    strokeWidth = strokeWidth * 0.8f
+                )
             }
         }
     }
